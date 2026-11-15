@@ -224,24 +224,28 @@ var EDGE_PLAN=65;
 function edgeAal(s){return s.edge&&s.plan?Math.max(0,s.lines-1):0;}
 function acts(s){return (s.plan?(s.edge?edgeAal(s):s.lines):0)+(s.tabs||[]).length+(s.hi?1:0);}
 function base(s){var b=0;if(s.plan&&s.edge){if(s.lines>1)b+=(famTotal(EDGE_PLAN,s.lines)+NOAUTO-EDGE_PLAN)*.5;}else if(s.plan)b+=planBase(s.plan,s.lines);(s.tabs||[]).forEach(function(t){b+=tabBase(t);});if(s.hi)b+=HI[s.hi]||0;return b;}
-function calc(list){
+// Desde la semana 2 la meta sale de los días programados (Admin → Días; 5 por defecto, 6 en la semana 3).
+// Si vende en más días de los programados, los días extra también suman. Semana 1: días con ventas.
+var SCHED={}, DEF_DAYS={2:5,3:6};
+function schedDays(name,w){if(!(w>=2))return null;var v=SCHED[w]&&SCHED[w][name];return v==null?DEF_DAYS[w]:v;}
+function calc(list,name,w){
   var days={},n={ap:0,act:0,base:0,edge:0,acc:0};
   list.forEach(function(s){days[s.date]=1;n.ap+=s.autopay;n.act+=acts(s);n.base+=base(s);n.edge+=s.edge;n.acc+=Number(s.acc)||0;});
-  var d=Object.keys(days).length, mO=d, mL=2*d, accMin=50*d;
+  var dSales=Object.keys(days).length, sch=schedDays(name,w), d=sch==null?dSales:Math.max(sch,dSales), mO=d, mL=2*d, accMin=50*d;
   var apLvl=d&&n.ap>=mL?2:d&&n.ap>=mO?1:0, apRate=[0,2.5,3][apLvl];
   var acLvl=d&&n.act>=mL?2:d&&n.act>=mO?1:0, acRate=[.08,.10,.12][acLvl];
   var accOk=!!d&&n.acc>=accMin;
   var pay={ap:n.ap*apRate,act:n.base*acRate,edge:n.edge*15,acc:accOk?n.acc*.05:0};
   pay.total=pay.ap+pay.act+pay.edge+pay.acc;
   var perf=d?Math.round(((n.ap/mO)+(n.act/mO)+(n.acc/accMin))/3*100):0;
-  return {d:d,mO:mO,mL:mL,accMin:accMin,n:n,apLvl:apLvl,acLvl:acLvl,accOk:accOk,apRate:apRate,acRate:acRate,pay:pay,perf:perf};
+  return {dSales:dSales,sched:sch,d:d,mO:mO,mL:mL,accMin:accMin,n:n,apLvl:apLvl,acLvl:acLvl,accOk:accOk,apRate:apRate,acRate:acRate,pay:pay,perf:perf};
 }
 function weekSales(w){return sales.filter(function(s){return s.week===w;});}
 function standings(w){
   var by={};weekSales(w).forEach(function(s){(by[s.seller]=by[s.seller]||[]).push(s);});
-  var prev={};if(w>1){var pb={};weekSales(w-1).forEach(function(s){(pb[s.seller]=pb[s.seller]||[]).push(s);});Object.keys(pb).forEach(function(k){prev[k]=calc(pb[k]).perf;});}
+  var prev={};if(w>1){var pb={};weekSales(w-1).forEach(function(s){(pb[s.seller]=pb[s.seller]||[]).push(s);});Object.keys(pb).forEach(function(k){prev[k]=calc(pb[k],k,w-1).perf;});}
   return Object.keys(by).map(function(name){
-    var L=by[name], c=calc(L), cnt={};L.forEach(function(s){cnt[s.store]=(cnt[s.store]||0)+1;});
+    var L=by[name], c=calc(L,name,w), cnt={};L.forEach(function(s){cnt[s.store]=(cnt[s.store]||0)+1;});
     c.name=name;c.store=Object.keys(cnt).sort(function(a,b){return cnt[b]-cnt[a];})[0];c.jump=prev[name]!=null?c.perf-prev[name]:null;c.list=L;return c;
   }).sort(function(a,b){return b.perf-a.perf||b.pay.total-a.pay.total;});
 }
@@ -376,10 +380,10 @@ function accBar(b,a,typing){
     '<div class="row sub"><span>'+msg+'</span><span>'+a.d+(a.d===1?' día':' días')+' × $50</span></div></div>';
 }
 function preview(){
-  var d=draft(), w=d.week||curWeek(), before=calc(mySales(F.seller,w)), after=calc(mySales(F.seller,w).concat([d]));
+  var d=draft(), w=d.week||curWeek(), before=calc(mySales(F.seller,w),F.seller,w), after=calc(mySales(F.seller,w).concat([d]),F.seller,w);
   $("gain").textContent="+"+money(Math.max(0,after.pay.total-before.pay.total));
   var tip="";
-  if(F.seller&&before.d===0)tip="🚀 Tu primera venta de hoy enciende el día: tu meta sube 1.";
+  if(F.seller&&after.d>before.d)tip=after.sched==null?"🚀 Tu primera venta de hoy enciende el día: tu meta sube 1.":"🚀 Día extra fuera de tu horario: tu meta sube 1.";
   if(after.acLvl>before.acLvl)tip="🎉 Con esta venta llegas a "+LV[after.acLvl][1]+" en activaciones: todas pasan a "+Math.round(after.acRate*100)+"%";
   else if(after.apLvl>before.apLvl)tip="🎉 Con esta venta llegas a "+LV[after.apLvl][1]+" en autopago: todos pasan a "+money(after.apRate);
   else if(!before.accOk&&after.accOk)tip="🎉 Con esta venta llegas al mínimo de accesorios: cobras 5% de todo";
@@ -397,7 +401,7 @@ async function save(){
   if(d.edge&&((d.plan&&d.plan!==EDGE_PLAN)||d.tabs.length||d.hi)){m.textContent="Edge no se combina con activaciones. Regístralos por separado.";return;}
   if(!online){m.textContent="Sin conexión. Revisa el internet e intenta de nuevo.";return;}
   saving=true;$("launch").disabled=true;m.className="msg";m.textContent="Lanzando…";
-  var before=calc(mySales(F.seller,d.week)), posBefore=rankPos(F.seller,d.week);
+  var before=calc(mySales(F.seller,d.week),F.seller,d.week), posBefore=rankPos(F.seller,d.week);
   var res=await sb.rpc("mt_add_sale",{p:{seller:F.seller,store:F.store,order:F.order,plan:d.plan,lines:d.lines,tabs:d.tabs,hi:d.hi,autopay:d.autopay,edge:d.edge,acc:d.acc},p_device:device,p_pin:ME.pin});
   saving=false;
   var st=res.error?"error":(res.data&&res.data.status);
@@ -407,7 +411,7 @@ async function save(){
   LS.set("mt-last",JSON.stringify({store:F.store}));
   d.id=res.data.id;d.date=res.data.date;d.week=res.data.week;d.verified=false;sales.unshift(d);
   mine.push({id:d.id,t:Date.now(),o:F.order});mine=mine.slice(-20);LS.set("mt-mine",JSON.stringify(mine));
-  var after=calc(mySales(F.seller,d.week)), up=after.acLvl>before.acLvl||after.apLvl>before.apLvl;
+  var after=calc(mySales(F.seller,d.week),F.seller,d.week), up=after.acLvl>before.acLvl||after.apLvl>before.apLvl;
   var cele=celebrate(before,after,posBefore,rankPos(F.seller,d.week),d.week);
   if(!cele)snd(up?"level":"launch");
   var keep="✓ Venta lanzada: +"+money(after.pay.total-before.pay.total)+(up?" · ¡Subiste de nivel!":"");
@@ -454,7 +458,7 @@ function renderMe(){
   h+='<div style="margin-top:10px">'+weekChips("me")+'</div>';
   var w=W.me, st=standings(w), c=st.filter(function(x){return x.name===me;})[0], pos=c?st.indexOf(c)+1:0;
   if(!c){$("v-me").innerHTML=h+'<div class="card empty" style="margin-top:10px">Sin ventas en '+esc(WEEKS[w-1].t)+'.<br>Tu primera venta enciende el día y arranca tu meta. 🚀</div>';bindMe();return;}
-  h+='<div class="card" style="text-align:center;margin-top:10px"><div class="sub">'+esc(c.store)+' · '+c.d+(c.d===1?' día trabajado':' días trabajados')+'</div><div class="sub" style="margin-top:8px">'+(w===curWeek()?'Llevas ganado esta semana':'Ganaste en '+esc(WEEKS[w-1].t.split(" · ")[0]))+'</div><div class="big num">'+money(c.pay.total)+'</div><div class="sub" style="margin-top:6px">Rendimiento <b style="color:'+color(c.perf)+'">'+c.perf+'%</b> · #'+pos+' de '+st.length+' en el ranking</div></div>';
+  h+='<div class="card" style="text-align:center;margin-top:10px"><div class="sub">'+esc(c.store)+' · '+(c.sched==null?c.d+(c.d===1?' día trabajado':' días trabajados'):c.d+' días de meta'+(c.d>c.sched?' ('+c.sched+' programados + '+(c.d-c.sched)+' extra)':' programados'))+'</div><div class="sub" style="margin-top:8px">'+(w===curWeek()?'Llevas ganado esta semana':'Ganaste en '+esc(WEEKS[w-1].t.split(" · ")[0]))+'</div><div class="big num">'+money(c.pay.total)+'</div><div class="sub" style="margin-top:6px">Rendimiento <b style="color:'+color(c.perf)+'">'+c.perf+'%</b> · #'+pos+' de '+st.length+' en el ranking</div></div>';
   var apHint=c.apLvl===2?"🌕 ¡Estás en Luna!":c.apLvl===1?(c.mL-c.n.ap)+" más = 🌕 Luna <b>+"+money(c.mL*3-c.n.ap*2.5)+"</b>":(c.mO-c.n.ap)+" más = 🌍 Órbita <b>+"+money(c.mO*2.5)+"</b>";
   h+=progRow("💰","Autopago",c.n.ap,c.mO,c.mL,c.apLvl,money(c.pay.ap),apHint);
   var acHint=c.acLvl===2?"🌕 ¡Estás en Luna! 12% en todas":(c.acLvl===1?(c.mL-c.n.act)+" más = 12% en todas":(c.mO-c.n.act)+" más = 10% en todas");
@@ -491,10 +495,11 @@ function renderAdmin(){
       else{$("pmsg").textContent=s==="locked"?"Demasiados intentos. Espera 15 minutos.":"Código incorrecto.";this.value="";}};
     return;
   }
-  var h='<div class="subtabs" role="tablist">'+[["tiendas","Tiendas"],["nomina","Nómina"],["auditoria","Auditoría"],["vendedores","Vendedores"]].map(function(t){return '<button role="tab" data-sub="'+t[0]+'" aria-selected="'+(sub===t[0])+'">'+t[1]+'</button>';}).join("")+'</div>';
+  var h='<div class="subtabs" role="tablist">'+[["tiendas","Tiendas"],["dias","Días"],["nomina","Nómina"],["auditoria","Auditoría"],["vendedores","Vendedores"]].map(function(t){return '<button role="tab" data-sub="'+t[0]+'" aria-selected="'+(sub===t[0])+'">'+t[1]+'</button>';}).join("")+'</div>';
   if(sub==="tiendas")h+=adminStores();
   else if(sub==="nomina")h+=adminPay();
   else if(sub==="auditoria")h+=adminAudit();
+  else if(sub==="dias")h+=adminDays();
   else h+=adminSellers();
   h+='<div style="text-align:center;margin-top:12px"><button class="btn sm" id="logout">Cerrar admin</button></div>';
   $("v-admin").innerHTML=h;
@@ -544,6 +549,19 @@ function adminSellers(){
     sellers.map(function(s){return '<div class="sale"><div>'+esc(s.name)+'<div class="sub">PIN <b class="num" style="color:var(--moon);font-size:15px;letter-spacing:.1em">'+esc(adminPins[s.name]||"—")+'</b> · '+(cnt[s.name]||0)+' ventas'+(s.active?'':' · inactivo')+'</div></div><div class="acts"><button class="btn sm" data-np="'+esc(s.name)+'">Nuevo PIN</button>'+(s.active?'<button class="btn sm red" data-s="deactivate" data-n="'+esc(s.name)+'">Desactivar</button>':'<button class="btn sm" data-s="activate" data-n="'+esc(s.name)+'">Activar</button>')+'</div></div>';}).join("")+
     '<div class="sub" style="margin-top:8px">Cada vendedor entra con su nombre y su PIN. "Nuevo PIN" cambia el código y cierra la sesión en su celular la próxima vez que registre.</div></div>';
 }
+var W_DAYS=Math.max(2,curWeek());
+function adminDays(){
+  var w=W_DAYS, wk=WEEKS[w-1];
+  var cnt={};weekSales(w).forEach(function(s){(cnt[s.seller]=cnt[s.seller]||{})[s.date]=1;});
+  var rows=sellers.filter(function(s){return s.active;}).map(function(s){
+    var v=SCHED[w]&&SCHED[w][s.name], ds=cnt[s.name]?Object.keys(cnt[s.name]).length:0, meta=Math.max(v==null?DEF_DAYS[w]:v,ds);
+    return '<tr data-sched="'+esc(s.name)+'"><td>'+esc(s.name)+'</td><td><input inputmode="numeric" maxlength="1" placeholder="'+DEF_DAYS[w]+'" value="'+(v==null?'':v)+'" aria-label="Días programados '+esc(s.name)+'"></td><td>'+ds+'</td><td><b>'+meta+'</b></td></tr>';}).join("");
+  return '<div class="weeks" style="margin-top:10px">'+[2,3].map(function(n){return '<button type="button" data-dw="'+n+'" aria-pressed="'+(w===n)+'">'+WEEKS[n-1].t.split(" · ")[0]+'</button>';}).join("")+'</div>'+
+    '<div class="card" style="margin-top:10px"><h2>Días programados · '+esc(wk.t.split(" · ")[1])+'</h2>'+
+    '<div class="sub" style="margin:-6px 0 8px">Vacío = '+DEF_DAYS[w]+' días (por defecto). Pon 0–8 para part-time, faltas o vacaciones. Si vende en más días, los extra también suben su meta.</div>'+
+    '<div class="tw"><table><thead><tr><th>Vendedor</th><th>Días prog.</th><th>Vendió</th><th>Meta</th></tr></thead><tbody>'+rows+'</tbody></table></div>'+
+    '<div class="sub" style="margin-top:8px">Se guarda al salir de la casilla. La semana 1 se paga con los días que vendieron.</div></div>';
+}
 function csv(name,rows){
   var t=rows.map(function(r){return r.map(function(v){v=String(v==null?"":v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(",");}).join("\n");
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+t],{type:"text/csv"}));a.download=name;document.body.appendChild(a);a.click();a.remove();
@@ -556,6 +574,13 @@ function bindAdmin(){
     if(s==="ok"){await loadAll();toast("Guardado: "+name);renderAdmin();}else{toast("No se pudo guardar");}
   };});
   bindWeeks(v,"pay",renderAdmin);
+  [].forEach.call(v.querySelectorAll("[data-dw]"),function(b){b.onclick=function(){W_DAYS=+b.dataset.dw;renderAdmin();};});
+  [].forEach.call(v.querySelectorAll("tr[data-sched] input"),function(inp){inp.onchange=async function(){
+    var name=inp.closest("tr").dataset.sched, x=inp.value.trim(), val=x===""?null:parseInt(x,10);
+    if(val!=null&&(isNaN(val)||val<0||val>8)){toast("Escribe un número de 0 a 8");inp.value="";return;}
+    var st=await adminCall("mt_admin_schedule",{p_week:W_DAYS,p_name:name,p_days:val});
+    if(st==="ok"){await loadAll();toast("Guardado: "+name);renderAdmin();}else toast("No se pudo guardar");
+  };});
   if($("csvPay"))$("csvPay").onclick=function(){var w=W.pay,rows=[["Semana","Vendedor","Tienda","Dias","Rendimiento %","Autopagos","Activaciones","Accesorios $","Edge","Pago autopago","Pago activaciones","Pago Edge","Pago accesorios","Total"]];
     payRows(w).forEach(function(c){rows.push([w,c.name,c.store,c.d,c.perf,c.n.ap,c.n.act,c.n.acc.toFixed(2),c.n.edge,c.pay.ap.toFixed(2),c.pay.act.toFixed(2),c.pay.edge.toFixed(2),c.pay.acc.toFixed(2),c.pay.total.toFixed(2)]);});
     csv("mision-total-nomina-semana-"+w+".csv",rows);};
@@ -654,8 +679,9 @@ var R={control:renderControl,reg:renderReg,me:renderMe,admin:renderAdmin};
 function setNet(ok){online=ok;var n=$("net");n.className="net "+(ok?"on":"off");n.textContent=ok?"● En vivo":"● Sin conexión";}
 async function loadAll(){
   try{
-    var r=await Promise.all([sb.from("mt_sales").select(COLS).order("created_at",{ascending:false}).limit(10000),sb.from("mt_sellers").select("name,active").order("name"),sb.from("mt_stores").select("name,sort,gold,plat,month_acts,month_acts_at").order("sort")]);
-    if(r[0].error||r[1].error||r[2].error)throw 0;
+    var r=await Promise.all([sb.from("mt_sales").select(COLS).order("created_at",{ascending:false}).limit(10000),sb.from("mt_sellers").select("name,active").order("name"),sb.from("mt_stores").select("name,sort,gold,plat,month_acts,month_acts_at").order("sort"),sb.from("mt_schedule").select("week,name,days")]);
+    if(r[0].error||r[1].error||r[2].error||r[3].error)throw 0;
+    SCHED={};r[3].data.forEach(function(x){(SCHED[x.week]=SCHED[x.week]||{})[x.name]=x.days;});
     sales=r[0].data.map(function(s){s.acc=Number(s.acc)||0;s.tabs=s.tabs||[];return s;});sellers=r[1].data;stores=r[2].data;setNet(true);return true;
   }catch(e){setNet(false);return false;}
 }

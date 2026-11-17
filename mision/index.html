@@ -92,6 +92,9 @@ header.h h1 span{color:var(--moon)}
 .seg button{border:0;background:transparent;color:var(--mut);font-weight:700;font-size:12.5px;padding:8px 10px;cursor:pointer;min-height:36px}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--moon);color:#05081A}
+.seg.acct{display:grid;grid-template-columns:1fr 1fr;margin-top:10px}
+.seg.acct button{padding:10px 6px;font-size:13px;line-height:1.25}
+.seg.acct button:disabled{opacity:.35;cursor:not-allowed}
 .tip{background:#ffd16614;border:1px dashed var(--moon);color:var(--moon);border-radius:10px;padding:9px 12px;font-weight:600;font-size:13.5px}
 .launch{position:sticky;bottom:78px;display:flex;justify-content:space-between;align-items:center;background:var(--moon);color:#05081A;border:0;border-radius:14px;padding:14px 16px;font:700 18px var(--d);width:100%;cursor:pointer;box-shadow:0 6px 24px #0008}
 .launch:disabled{opacity:.6;cursor:wait}
@@ -181,7 +184,7 @@ body.locked nav.tabs{display:none}
 (function(){
 "use strict";
 var SB_URL="https://dcarjzkvzqildscomjfu.supabase.co", SB_KEY="sb_publishable_Zf1-IcES-Q7rxRuWF6bYeA_aVlMI0pX";
-var COLS="id,created_at,date,week,seller,store,plan,lines,tabs,hi,autopay,edge,acc,verified";
+var COLS="id,created_at,date,week,seller,store,plan,lines,prior,tabs,hi,autopay,edge,acc,verified";
 var $=function(id){return document.getElementById(id);};
 var esc=function(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});};
 var money=function(n){return "$"+(Math.round(n*100)/100).toFixed(2);};
@@ -196,6 +199,10 @@ var PB={};PLANS.forEach(function(x){PB[x.p]=x.b;});
 var FAM={starter:{2:75,3:85,4:95},max:{2:80,3:95,4:105},aa:{2:90,3:105,4:115}};
 var NOAUTO=5, MAXLINES=10;
 function famTotal(plan,n){var t=FAM[PI[plan].fam];return n<=4?t[n]:t[4]+30*(n-4);}
+// Add a Line a cuenta existente: prior = líneas que ya tenía; lines = líneas agregadas hoy.
+// Comisión = (precio del paquete después − antes, sin autopago) × 50%. 1 línea = precio del plan.
+function acctPrice(plan,n){return n<=1?plan:famTotal(plan,n)+NOAUTO;}
+var EXIST_PLANS=[40,55,65];
 function planBase(plan,n){var x=PI[plan];if(!x)return 0;if(x.one||n<=1||!x.fam)return x.b;return (famTotal(plan,n)+NOAUTO)*.5;}
 var TAB={10:5,20:10}, HI={35:17.5,60:30};
 // Tablet multimonth: se guarda como plan*100+meses (1003 = Tablet $10 · 3 meses, 2006 = Tablet $20 · 6 meses).
@@ -223,7 +230,7 @@ var mine=[];try{mine=JSON.parse(LS.get("mt-mine")||"[]");}catch(e){}
 var EDGE_PLAN=65;
 function edgeAal(s){return s.edge&&s.plan?Math.max(0,s.lines-1):0;}
 function acts(s){return (s.plan?(s.edge?edgeAal(s):s.lines):0)+(s.tabs||[]).length+(s.hi?1:0);}
-function base(s){var b=0;if(s.plan&&s.edge){if(s.lines>1)b+=(famTotal(EDGE_PLAN,s.lines)+NOAUTO-EDGE_PLAN)*.5;}else if(s.plan)b+=planBase(s.plan,s.lines);(s.tabs||[]).forEach(function(t){b+=tabBase(t);});if(s.hi)b+=HI[s.hi]||0;return b;}
+function base(s){var b=0;if(s.plan&&s.edge){if(s.lines>1)b+=(famTotal(EDGE_PLAN,s.lines)+NOAUTO-EDGE_PLAN)*.5;}else if(s.plan&&s.prior>0)b+=(acctPrice(s.plan,s.prior+s.lines)-acctPrice(s.plan,s.prior))*.5;else if(s.plan)b+=planBase(s.plan,s.lines);(s.tabs||[]).forEach(function(t){b+=tabBase(t);});if(s.hi)b+=HI[s.hi]||0;return b;}
 // Desde la semana 2 la meta sale de los días programados (Admin → Días; 5 por defecto, 6 en la semana 3).
 // Si vende en más días de los programados, los días extra también suman. Semana 1: días con ventas.
 var SCHED={}, DEF_DAYS={2:5,3:6};
@@ -313,7 +320,7 @@ function renderControl(){
 }
 
 /* ---------- REGISTRAR ---------- */
-var F;function resetF(){var last={};try{last=JSON.parse(LS.get("mt-last")||"{}");}catch(e){}F={seller:ME?ME.name:"",store:last.store||"",order:"",plan:null,lines:1,tabs:[],tabM:{10:1,20:1},hi:null,ap:0,edge:0,eal:0,acc:""};}
+var F;function resetF(){var last={};try{last=JSON.parse(LS.get("mt-last")||"{}");}catch(e){}F={seller:ME?ME.name:"",store:last.store||"",order:"",acct:"new",prior:1,plan:null,lines:1,tabs:[],tabM:{10:1,20:1},hi:null,ap:0,edge:0,eal:0,acc:""};}
 resetF();
 function stepper(key,icon,title,sub,val,off){var d=off?' disabled':'';return '<div class="step'+(off?' off':'')+'"><div><b>'+icon+' '+title+'</b><div class="sub">'+sub+'</div></div><div class="ctl"><button type="button" data-dec="'+key+'" aria-label="Menos '+title+'"'+d+'>−</button><b class="num">'+val+'</b><button type="button" data-inc="'+key+'" aria-label="Más '+title+'"'+d+'>+</button></div></div>';}
 function tabMonthRows(){
@@ -329,9 +336,14 @@ function renderReg(){
    '<div class="who"><span>Registrando como <b>'+esc(ME.name)+'</b></span></div>'+
    '<label class="fld" style="margin-top:8px">Tienda<select id="fT"><option value="">Escoge la tienda</option>'+stores.map(function(s){return '<option'+(s.name===F.store?' selected':'')+'>'+esc(s.name)+'</option>';}).join("")+'</select></label>'+
    '<label class="fld" style="margin-top:8px"># de orden<input id="fO" autocomplete="off" inputmode="numeric" placeholder="Ej. 358201447" value="'+esc(F.order)+'"></label>'+
-   '<div class="lbl">Plan de la línea nueva</div><div class="grid4">'+
-   PLANS.map(function(p){return '<button type="button" class="opt" data-plan="'+p.p+'" aria-pressed="'+(F.plan===p.p)+'"'+(F.edge?' disabled':'')+'>$'+p.p+(p.t?'<small>'+p.t+'</small>':'')+'</button>';}).join("")+'</div>'+
-   (F.plan?'<div class="l1"><span>📱 <b>1ra línea</b> · '+esc(PI[F.plan].n)+'</span><span class="ck">✓ $'+F.plan+'</span></div>'+
+   '<div class="seg acct" role="group" aria-label="Tipo de venta"><button type="button" data-acct="new" aria-pressed="'+(F.acct==="new")+'"'+(F.edge?' disabled':'')+'>🆕 Cuenta nueva</button><button type="button" data-acct="exist" aria-pressed="'+(F.acct==="exist")+'"'+(F.edge?' disabled':'')+'>➕ Add a Line a cuenta existente</button></div>'+
+   '<div class="lbl">'+(F.acct==="exist"?'Plan de la cuenta del cliente':'Plan de la línea nueva')+'</div><div class="grid4">'+
+   PLANS.filter(function(p){return F.acct!=="exist"||EXIST_PLANS.indexOf(p.p)>=0;}).map(function(p){return '<button type="button" class="opt" data-plan="'+p.p+'" aria-pressed="'+(F.plan===p.p)+'"'+(F.edge?' disabled':'')+'>$'+p.p+(p.t?'<small>'+p.t+'</small>':'')+'</button>';}).join("")+'</div>'+
+   (F.plan&&F.acct==="exist"?'<div class="l1"><span>📱 <b>Cuenta existente</b> · '+esc(PI[F.plan].n)+'</span><span class="ck">✓ $'+F.plan+'</span></div>'+
+     stepper("prior","📱","Líneas que ya tenía","Antes de esta venta",F.prior)+
+     stepper("lines","➕","Líneas que agregó hoy","Cada una cuenta como activación",F.lines)+
+     '<div class="sum"><span class="phones">'+new Array(F.prior+1).join("📱")+' + '+new Array(F.lines+1).join("📱")+'</span><br>Cuenta '+esc(PI[F.plan].n.replace("Total ",""))+' pasa de <b>'+F.prior+' a '+(F.prior+F.lines)+' líneas</b> · +$'+(acctPrice(F.plan,F.prior+F.lines)-acctPrice(F.plan,F.prior))+'/mes<br><span class="sub">Cuenta como '+F.lines+(F.lines===1?' activación':' activaciones')+'</span></div>':'')+
+   (F.plan&&F.acct!=="exist"?'<div class="l1"><span>📱 <b>1ra línea</b> · '+esc(PI[F.plan].n)+'</span><span class="ck">✓ $'+F.plan+'</span></div>'+
      (PI[F.plan].one?'<div class="warn">🔒 <b>Plan de 1 sola línea.</b> Si el cliente activó 2 o más líneas, escoge $40, $55 o $65 y usa Add a Line.</div>':
       stepper("lines","➕","Add a Line","Líneas extra en la misma orden (2da en adelante)",F.lines-1)+
       (F.lines>1?'<div class="sum"><span class="phones">'+new Array(F.lines+1).join("📱")+'</span><br>Paquete familiar '+esc(PI[F.plan].n.replace("Total ",""))+' <b>'+F.lines+' líneas = $'+famTotal(F.plan,F.lines)+'/mes</b><br><span class="sub">Cuentan como '+F.lines+' activaciones</span></div>':'')):'')+
@@ -355,17 +367,18 @@ function renderReg(){
   $("fO").oninput=function(){F.order=this.value;};
   $("fA").oninput=function(){F.acc=this.value;preview();};
   var q=function(sel,fn){[].forEach.call(document.querySelectorAll("#v-reg "+sel),function(b){b.onclick=function(){fn(b);renderReg();};});};
-  q("[data-plan]",function(b){var p=+b.dataset.plan;F.plan=F.plan===p?null:p;F.lines=1;});
+  q("[data-plan]",function(b){var p=+b.dataset.plan;F.plan=F.plan===p?null:p;F.lines=1;F.prior=1;});
+  q("[data-acct]",function(b){if(F.acct!==b.dataset.acct){F.acct=b.dataset.acct;F.plan=null;F.lines=1;F.prior=1;}});
   q("[data-tab]",function(b){var t=+b.dataset.tab,i=F.tabs.indexOf(t);if(i>=0)F.tabs.splice(i,1);else{F.tabs.push(t);F.tabM[t]=1;}});
   q("[data-tm]",function(b){var p=b.dataset.tm.split(":"),t=+p[0],m=+p[1];F.tabM[t]=F.tabM[t]===m?1:m;});
   q("[data-hi]",function(b){var t=+b.dataset.hi;F.hi=F.hi===t?null:t;});
-  var MAX={lines:MAXLINES,ap:10,edge:10,eal:MAXLINES-1},MIN={lines:1,ap:0,edge:0,eal:0};
-  q("[data-inc]",function(b){var k=b.dataset.inc;F[k]=Math.min(MAX[k],F[k]+1);});
+  var MAX={lines:MAXLINES,ap:10,edge:10,eal:MAXLINES-1,prior:MAXLINES-1},MIN={lines:1,ap:0,edge:0,eal:0,prior:1};
+  q("[data-inc]",function(b){var k=b.dataset.inc;F[k]=Math.min(MAX[k],F[k]+1);if(F.acct==="exist"&&F.prior+F.lines>MAXLINES){if(k==="prior")F.lines=MAXLINES-F.prior;else F.lines=MAXLINES-F.prior;}});
   q("[data-dec]",function(b){var k=b.dataset.dec;F[k]=Math.max(MIN[k],F[k]-1);if(!F.edge)F.eal=0;});
   $("launch").onclick=save;
   preview();renderUndo();
 }
-function draft(){return {seller:F.seller,store:F.store,date:nyToday(),week:weekOf(nyToday()),created_at:new Date().toISOString(),plan:F.edge?(F.eal?EDGE_PLAN:null):F.plan,lines:F.edge?(F.eal?F.eal+1:0):(F.plan?F.lines:0),tabs:F.tabs.map(function(t){var m=F.tabM[t]||1;return m>1?t*100+m:t;}),hi:F.hi,autopay:F.ap,edge:F.edge,acc:Math.max(0,parseFloat(F.acc)||0)};}
+function draft(){return {seller:F.seller,store:F.store,date:nyToday(),week:weekOf(nyToday()),created_at:new Date().toISOString(),plan:F.edge?(F.eal?EDGE_PLAN:null):F.plan,lines:F.edge?(F.eal?F.eal+1:0):(F.plan?F.lines:0),prior:!F.edge&&F.plan&&F.acct==="exist"?F.prior:0,tabs:F.tabs.map(function(t){var m=F.tabM[t]||1;return m>1?t*100+m:t;}),hi:F.hi,autopay:F.ap,edge:F.edge,acc:Math.max(0,parseFloat(F.acc)||0)};}
 function mySales(name,w){return sales.filter(function(s){return s.seller===name&&s.week===w;});}
 function accState(c){var p=c.accMin?c.n.acc/c.accMin:0;return {p:p,left:Math.max(0,c.accMin-c.n.acc),col:c.accOk?"var(--ok)":p>=.9?"var(--hot)":p>=.5?"var(--orb)":"var(--lift)"};}
 function accBar(b,a,typing){
@@ -402,11 +415,11 @@ async function save(){
   if(!online){m.textContent="Sin conexión. Revisa el internet e intenta de nuevo.";return;}
   saving=true;$("launch").disabled=true;m.className="msg";m.textContent="Lanzando…";
   var before=calc(mySales(F.seller,d.week),F.seller,d.week), posBefore=rankPos(F.seller,d.week);
-  var res=await sb.rpc("mt_add_sale",{p:{seller:F.seller,store:F.store,order:F.order,plan:d.plan,lines:d.lines,tabs:d.tabs,hi:d.hi,autopay:d.autopay,edge:d.edge,acc:d.acc},p_device:device,p_pin:ME.pin});
+  var res=await sb.rpc("mt_add_sale",{p:{seller:F.seller,store:F.store,order:F.order,plan:d.plan,lines:d.lines,prior:d.prior,tabs:d.tabs,hi:d.hi,autopay:d.autopay,edge:d.edge,acc:d.acc},p_device:device,p_pin:ME.pin});
   saving=false;
   var st=res.error?"error":(res.data&&res.data.status);
   if(st==="bad_pin"||st==="no_pin"||st==="bad_seller"){logout("Tu PIN cambió o tu usuario no está activo. Entra de nuevo.");return;}
-  var ERR={edge_mix:"Edge no se combina con activaciones. Regístralos por separado.",single_line:"Ese plan es de 1 sola línea. Para varias líneas usa $40, $55 o $65 con Add a Line.",dup:"Esa orden ya está registrada.",bad_order:"Revisa el número de orden.",empty:"Marca al menos un producto.",closed:"El reto no está activo hoy.",locked:"Demasiados intentos con PIN incorrecto. Espera 15 minutos.",bad_store:"Escoge una tienda válida.",bad_data:"Revisa los datos de la venta.",error:"No se pudo guardar. Intenta de nuevo."};
+  var ERR={bad_prior:"Revisa las líneas de la cuenta existente (máx. 10 en total).",edge_mix:"Edge no se combina con activaciones. Regístralos por separado.",single_line:"Ese plan es de 1 sola línea. Para varias líneas usa $40, $55 o $65 con Add a Line.",dup:"Esa orden ya está registrada.",bad_order:"Revisa el número de orden.",empty:"Marca al menos un producto.",closed:"El reto no está activo hoy.",locked:"Demasiados intentos con PIN incorrecto. Espera 15 minutos.",bad_store:"Escoge una tienda válida.",bad_data:"Revisa los datos de la venta.",error:"No se pudo guardar. Intenta de nuevo."};
   if(st!=="ok"){$("launch").disabled=false;m.className="msg err";m.textContent=ERR[st]||ERR.error;return;}
   LS.set("mt-last",JSON.stringify({store:F.store}));
   d.id=res.data.id;d.date=res.data.date;d.week=res.data.week;d.verified=false;sales.unshift(d);
@@ -471,7 +484,7 @@ function renderMe(){
   $("v-me").innerHTML=h;bindMe();
 }
 function bindMe(){$("out").onclick=function(){if(this.dataset.c!=="1"){this.dataset.c="1";this.textContent="¿Seguro? Toca otra vez";return;}logout();};bindWeeks($("v-me"),"me",renderMe);}
-function items(s){var it=[];if(s.plan&&s.edge)it.push(edgeAal(s)+" Add a Line con Edge (AA $65)");else if(s.plan)it.push("Plan $"+s.plan+(s.lines>1?" + "+(s.lines-1)+(s.lines>2?" líneas familiares":" línea familiar"):""));(s.tabs||[]).forEach(function(t){it.push("Tablet $"+tabPlan(t)+(tabMonths(t)>1?" · "+tabMonths(t)+" meses":""));});if(s.hi)it.push("HI $"+s.hi);if(s.autopay)it.push("Autopago"+(s.autopay>1?" ×"+s.autopay:""));if(s.edge)it.push("Edge"+(s.edge>1?" ×"+s.edge:""));if(Number(s.acc))it.push("Acc. $"+Number(s.acc).toFixed(2));return it.join(" · ");}
+function items(s){var it=[];if(s.plan&&s.edge)it.push(edgeAal(s)+" Add a Line con Edge (AA $65)");else if(s.plan&&s.prior>0)it.push(s.lines+" Add a Line a cuenta $"+s.plan+" (tenía "+s.prior+")");else if(s.plan)it.push("Plan $"+s.plan+(s.lines>1?" + "+(s.lines-1)+(s.lines>2?" líneas familiares":" línea familiar"):""));(s.tabs||[]).forEach(function(t){it.push("Tablet $"+tabPlan(t)+(tabMonths(t)>1?" · "+tabMonths(t)+" meses":""));});if(s.hi)it.push("HI $"+s.hi);if(s.autopay)it.push("Autopago"+(s.autopay>1?" ×"+s.autopay:""));if(s.edge)it.push("Edge"+(s.edge>1?" ×"+s.edge:""));if(Number(s.acc))it.push("Acc. $"+Number(s.acc).toFixed(2));return it.join(" · ");}
 var DOW=["dom","lun","mar","mié","jue","vie","sáb"];
 function fmtDate(d){var x=new Date(d+"T12:00:00");return DOW[x.getDay()]+" "+x.getDate()+" nov";}
 

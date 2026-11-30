@@ -153,6 +153,20 @@ button{touch-action:manipulation}
 .install .row{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .linkbtn{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;font-size:13px;padding:8px}
 body.locked nav.tabs{display:none}
+.final{display:flex;flex-direction:column;gap:12px;text-align:center;margin-top:6px}
+.final .hero{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 120%,#2A2F8A,#141B3D 60%);border:1px solid var(--moon);border-radius:20px;padding:26px 16px}
+.final .hero:before{content:"";position:absolute;inset:-50%;background:radial-gradient(1.5px 1.5px at 20% 30%,#fff 50%,transparent 51%) 0 0/90px 90px,radial-gradient(1px 1px at 60% 70%,#FFD166 50%,transparent 51%) 0 0/130px 130px;opacity:.6;animation:drift 40s linear infinite}
+@keyframes drift{to{transform:translate(90px,130px)}}
+.final .hero>*{position:relative}
+.final .moon{width:84px;height:84px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFF4CF,#FFD166 55%,#D99A2B);box-shadow:0 0 30px 8px #ffd16655;animation:glow 2.4s ease-in-out infinite}
+.final h2{font:700 32px/1.05 var(--d);margin:0;color:var(--moon)}
+.final .big2{font:700 20px var(--d);margin-top:8px}
+.final .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.final .stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px}
+.final .stats b{display:block;font:700 24px var(--d);color:var(--txt)}
+.final .stats span{font-size:12px;color:var(--mut)}
+.final .next{background:#4fc3f71a;border:1px dashed var(--orb);border-radius:14px;padding:14px;font-weight:700;font-size:15px}
+@media (prefers-reduced-motion:reduce){.final .hero:before{animation:none}}
 .foot{text-align:center;font-size:11px;color:#6b75a3;padding-top:6px}
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--card);border:1px solid var(--moon);color:var(--txt);padding:10px 16px;border-radius:12px;font-weight:700;z-index:9;box-shadow:0 8px 30px #000a;max-width:90vw;text-align:center}
 @media (prefers-reduced-motion:no-preference){.rk .tr i,.prog .bar i,.rkt .bar i{transition:width .5s ease}}
@@ -162,6 +176,7 @@ body.locked nav.tabs{display:none}
 <div class="app">
   <header class="h"><div><h1>Misión <span>Total</span> 🚀</h1><div class="sub" id="weekLine">Noviembre 2026</div></div><div class="hr"><span class="net" id="net">Conectando…</span><button type="button" class="exit" id="exitBtn" hidden>⏏ Cerrar sesión</button></div></header>
   <div id="installBox"></div>
+  <section id="v-final" hidden></section>
   <section id="v-login" hidden></section>
   <section id="v-control"></section>
   <section id="v-reg" hidden></section>
@@ -179,7 +194,7 @@ body.locked nav.tabs{display:none}
 </div></nav>
 
 <script src="../supabase.js"></script>
-<script src="celebra.js?v=1"></script>
+<script src="celebra.js?v=2"></script>
 <script>
 (function(){
 "use strict";
@@ -517,7 +532,7 @@ function renderAdmin(){
   h+='<div style="text-align:center;margin-top:12px"><button class="btn sm" id="logout">Cerrar admin</button></div>';
   $("v-admin").innerHTML=h;
   [].forEach.call(document.querySelectorAll("#v-admin [data-sub]"),function(b){b.onclick=function(){sub=b.dataset.sub;renderAdmin();};});
-  $("logout").onclick=function(){adminPin=null;SS.set("mt-pin",null);if(!ME){showLogin();return;}renderAdmin();};
+  $("logout").onclick=function(){adminPin=null;SS.set("mt-pin",null);if(!ME){if(missionOver())showFinal(false);else showLogin();return;}renderAdmin();};
   bindAdmin();
 }
 function dayOfMonth(){var t=nyToday();return Math.min(30,Math.max(1,+t.slice(8,10)));}
@@ -645,7 +660,7 @@ function showLogin(msg){
     var m=$("lgMsg");if(!loginName){m.textContent="Primero escoge tu nombre.";this.value="";return;}
     m.className="msg";m.textContent="Verificando…";
     var r=await sb.rpc("mt_seller_login",{p_name:loginName,p_pin:v});var s=r.error?"error":r.data.status;
-    if(s==="ok"){ME={name:loginName,pin:v};LS.set("mt-session",JSON.stringify(ME));snd("level");enterApp("reg");return;}
+    if(s==="ok"){ME={name:loginName,pin:v};LS.set("mt-session",JSON.stringify(ME));snd("level");enterApp(missionOver()?"me":"reg");return;}
     m.className="msg err";m.textContent={bad_pin:"PIN incorrecto.",locked:"Demasiados intentos. Espera 15 minutos.",no_pin:"No tienes PIN asignado. Pídeselo a tu supervisor.",bad_seller:"Ese nombre no está activo.",error:"Sin conexión. Intenta de nuevo."}[s]||"No se pudo entrar.";
     this.value="";
   };
@@ -655,9 +670,27 @@ function showLogin(msg){
 function syncExit(){var b=$("exitBtn");var on=!document.body.classList.contains("locked")&&(ME||adminPin);b.hidden=!on;b.classList.remove("sure");b.textContent="⏏ Cerrar sesión";}
 $("exitBtn").onclick=function(){var b=this;if(!b.classList.contains("sure")){b.classList.add("sure");b.textContent="¿Salir? Toca otra vez";clearTimeout(b._t);b._t=setTimeout(syncExit,3000);return;}
   adminPin=null;SS.set("mt-pin",null);adminRows=[];logout();};
-function logout(msg){ME=null;try{localStorage.removeItem("mt-session");}catch(e){}resetF();showLogin(msg);}
+function logout(msg){ME=null;try{localStorage.removeItem("mt-session");}catch(e){}resetF();if(missionOver())showFinal(false);else showLogin(msg);}
+function missionOver(){return nyToday()>WEEKS[2].b;}
+function showFinal(play){
+  document.body.classList.add("locked");
+  ["control","reg","me","admin","login"].forEach(function(v){$("v-"+v).hidden=true;});
+  var bon=0;[1,2,3].forEach(function(w){standings(w).forEach(function(c){bon+=c.pay.total;});});
+  var acc=0,act=0;sales.forEach(function(x){acc+=Number(x.acc)||0;act+=acts(x);});
+  var V=$("v-final");V.hidden=false;
+  V.innerHTML='<div class="final"><div class="hero"><div class="moon" aria-hidden="true"></div><h2>🏁 ¡Misión finalizada!</h2><div class="big2">Gracias, equipo 🚀</div><div class="sub" style="margin-top:6px">9 al 30 de noviembre · 3 semanas en la Luna</div></div>'+
+    '<div class="stats"><div><b class="num">'+sales.length+'</b><span>Órdenes registradas</span></div><div><b class="num">'+act+'</b><span>Activaciones</span></div>'+
+    '<div><b class="num">$'+Math.round(acc).toLocaleString("en-US")+'</b><span>En accesorios</span></div><div><b class="num" style="color:var(--ok)">$'+Math.round(bon).toLocaleString("en-US")+'</b><span>En bonos ganados</span></div></div>'+
+    '<div class="next">🌕 Pronto anunciaremos el próximo reto.<br>¡Mantente atento!</div>'+
+    '<button type="button" class="btn pri" id="finMe" style="padding:14px;font-size:16px">👨‍🚀 Ver mis resultados</button>'+
+    '<button type="button" class="linkbtn" id="finAdmin">Entrar como administrador</button></div>';
+  $("finMe").onclick=function(){$("v-final").hidden=true;if(ME)enterApp("me");else showLogin();};
+  $("finAdmin").onclick=function(){$("v-final").hidden=true;enterApp("admin");};
+  syncExit();
+  if(play&&window.MTCelebrate)setTimeout(function(){window.MTCelebrate.luna("TOTAL GROUP","Gracias, equipo","🏁 ¡MISIÓN FINALIZADA!",7500);},300);
+}
 function enterApp(v){
-  document.body.classList.remove("locked");$("v-login").hidden=true;resetF();
+  document.body.classList.remove("locked");$("v-login").hidden=true;$("v-final").hidden=true;resetF();
   var b=document.querySelector('nav.tabs [data-v="'+v+'"]');b.click();syncExit();
 }
 
@@ -708,7 +741,8 @@ async function refresh(){await loadAll();if(document.body.classList.contains("lo
   await loadAll();
   if(ME){var r=await sb.rpc("mt_seller_login",{p_name:ME.name,p_pin:ME.pin});var s=r.error?"error":r.data.status;
     if(s==="bad_pin"||s==="no_pin"||s==="bad_seller"){logout("Tu PIN cambió. Entra de nuevo.");return;}}
-  if(!ME&&!adminPin){showLogin();}
+  if(missionOver()&&!adminPin){showFinal(true);}
+  else if(!ME&&!adminPin){showLogin();}
   else{if(adminPin)await adminLoad();renderControl();}
   syncExit();
   setInterval(refresh,45000);

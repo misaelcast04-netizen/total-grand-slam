@@ -22,7 +22,7 @@ function buzz(p){try{navigator.vibrate&&navigator.vibrate(p);}catch(e){}}
 var ROCKET='<svg viewBox="0 0 100 160" class="rocket" aria-hidden="true"><path d="M50 4 C76 30 82 70 78 118 L22 118 C18 70 24 30 50 4 Z" fill="#EEF1FF"/><path d="M50 4 C62 16 70 30 74 46 L26 46 C30 30 38 16 50 4 Z" fill="#FF6B7A"/><circle cx="50" cy="66" r="14" fill="#4FC3F7" stroke="#141B3D" stroke-width="5"/><path d="M22 92 L4 132 L22 124 Z" fill="#FF6B7A"/><path d="M78 92 L96 132 L78 124 Z" fill="#FF6B7A"/><path d="M28 118 L72 118 L66 132 L34 132 Z" fill="#9BA5CF"/></svg>';
 var PLANET='<svg viewBox="0 0 200 200" class="planet" aria-hidden="true"><defs><radialGradient id="pg" cx="35%" cy="35%" r="70%"><stop offset="0" stop-color="#9BE3FF"/><stop offset=".6" stop-color="#4FC3F7"/><stop offset="1" stop-color="#1F6FA8"/></radialGradient></defs><ellipse cx="100" cy="104" rx="98" ry="26" fill="none" stroke="#FFD16688" stroke-width="6" transform="rotate(-16 100 100)"/><circle cx="100" cy="100" r="62" fill="url(#pg)"/><path d="M60 80 q20 -10 40 0 t40 4" stroke="#ffffff55" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M52 112 q24 10 50 2 t44 -6" stroke="#ffffff33" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M2 104 a98 26 0 0 0 196 0" fill="none" stroke="#FFD166" stroke-width="6" transform="rotate(-16 100 100)"/></svg>';
 var MOON='<svg viewBox="0 0 260 260" class="moonbig" aria-hidden="true"><defs><radialGradient id="mg" cx="38%" cy="32%" r="75%"><stop offset="0" stop-color="#FFF4CF"/><stop offset=".55" stop-color="#FFD166"/><stop offset="1" stop-color="#D99A2B"/></radialGradient><radialGradient id="mh" cx="50%" cy="50%" r="50%"><stop offset=".7" stop-color="#FFD16655"/><stop offset="1" stop-color="#FFD16600"/></radialGradient></defs><circle cx="130" cy="130" r="128" fill="url(#mh)"/><circle cx="130" cy="130" r="96" fill="url(#mg)"/><circle cx="98" cy="104" r="16" fill="#E2A845" opacity=".75"/><circle cx="160" cy="150" r="22" fill="#E2A845" opacity=".6"/><circle cx="118" cy="176" r="10" fill="#E2A845" opacity=".7"/><circle cx="170" cy="96" r="8" fill="#E2A845" opacity=".7"/></svg>';
-function FLAG(name){return '<svg class="flag" width="120" height="96" viewBox="0 0 120 96" aria-hidden="true"><rect x="2" y="4" width="4" height="92" rx="2" fill="#EEF1FF"/><path d="M6 6 H112 L100 26 L112 46 H6 Z" fill="#FF6B7A"/><text x="54" y="32" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-weight="700" font-size="17" fill="#fff">'+esc(name)+'</text></svg>';}
+function FLAG(name){return '<svg class="flag" width="120" height="96" viewBox="0 0 120 96" aria-hidden="true"><rect x="2" y="4" width="4" height="92" rx="2" fill="#EEF1FF"/><path d="M6 6 H112 L100 26 L112 46 H6 Z" fill="#FF6B7A"/><text x="54" y="32" text-anchor="middle" font-family="Space Grotesk,Inter,sans-serif" font-weight="700" font-size="'+(String(name).length>9?13:17)+'" fill="#fff">'+esc(name)+'</text></svg>';}
 
 /* ---------- partículas ---------- */
 function Stage(){
@@ -110,9 +110,9 @@ function celOrbit(sub){sub=sub||"Todo pasa a 10%";
 }
 
 /* ---------- 2 · Luna ---------- */
-function celLuna(name,sub){sub=sub||"12% en todas";
+function celLuna(name,sub,title,dur,onDone){sub=sub||"12% en todas";title=title||"¡LLEGASTE A LA LUNA! 🌕";dur=dur||7000;
   var S=Stage();S.el.classList.add("luna");
-  if(reduce){S.el.insertAdjacentHTML("beforeend",MOON);var m0=S.el.querySelector(".moonbig");m0.style.opacity=1;m0.style.transform="scale(1)";banner(S,"¡LLEGASTE A LA LUNA! 🌕",sub,0);setTimeout(S.close,4000);return;}
+  if(reduce){S.el.insertAdjacentHTML("beforeend",MOON);var m0=S.el.querySelector(".moonbig");m0.style.opacity=1;m0.style.transform="scale(1)";banner(S,title,sub,0);if(onDone)S.onClose(onDone);setTimeout(S.close,4000);return;}
   S.el.insertAdjacentHTML("beforeend",MOON+ROCKET+FLAG(name||"¡Tú!"));
   var m=S.el.querySelector(".moonbig"),r=S.el.querySelector(".rocket"),fl=S.el.querySelector(".flag"),sz=S.size();
   var mcx=sz.W/2,mcy=sz.H*.50,mr=96,top=mcy-mr;
@@ -139,8 +139,9 @@ function celLuna(name,sub){sub=sub||"12% en todas";
       shell(S,s.W*.35,s.H*.25,FW_COLORS[1],850);shell(S,s.W*.65,s.H*.22,gold,1100);shell(S,s.W*.15,s.H*.12,FW_COLORS[2],1500);shell(S,s.W*.85,s.H*.3,gold,1700);
     },500);
   }
-  banner(S,"¡LLEGASTE A LA LUNA! 🌕",sub,2700);
-  setTimeout(S.close,7000);
+  banner(S,title,sub,2700);
+  if(onDone)S.onClose(onDone);
+  setTimeout(S.close,dur);
 }
 
 /* ---------- 3 · Fuegos artificiales ---------- */

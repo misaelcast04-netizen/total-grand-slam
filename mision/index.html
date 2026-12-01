@@ -266,7 +266,7 @@ function acts(s){return (s.plan?(s.edge?edgeAal(s):s.lines):0)+(s.tabs||[]).leng
 function base(s){var b=0;if(s.plan&&s.edge){if(s.lines>1)b+=(famTotal(EDGE_PLAN,s.lines)+NOAUTO-EDGE_PLAN)*.5;}else if(s.plan&&s.prior>0)b+=(acctPrice(s.plan,s.prior+s.lines)-acctPrice(s.plan,s.prior))*.5;else if(s.plan)b+=planBase(s.plan,s.lines);(s.tabs||[]).forEach(function(t){b+=tabBase(t);});if(s.hi)b+=HI[s.hi]||0;return b;}
 // Desde la semana 2 la meta sale de los días programados (Admin → Días; 5 por defecto, 6 en la semana 3).
 // Si vende en más días de los programados, los días extra también suman. Semana 1: días con ventas.
-var UU_PAY=5; // Unlock phone y Total Upgrade: $5 por equipo, sin meta
+var UL_PAY=5, UG_PAY=2; // Unlock phone $5 y Total Upgrade $2 por equipo, sin meta
 var SCHED={}, DEF_DAYS={2:5,3:6,4:5,5:5,6:5,7:5,8:3};
 function schedDays(name,w){if(!(w>=2))return null;var v=SCHED[w]&&SCHED[w][name];return v==null?DEF_DAYS[w]:v;}
 function calc(list,name,w){
@@ -276,7 +276,7 @@ function calc(list,name,w){
   var apLvl=d&&n.ap>=mL?2:d&&n.ap>=mO?1:0, apRate=[0,2.5,3][apLvl];
   var acLvl=d&&n.act>=mL?2:d&&n.act>=mO?1:0, acRate=[.08,.10,.12][acLvl];
   var accOk=!!d&&n.acc>=accMin;
-  var pay={ap:n.ap*apRate,act:n.base*acRate,edge:n.edge*15,acc:accOk?n.acc*.05:0,uu:(n.ul+n.ug)*UU_PAY};
+  var pay={ap:n.ap*apRate,act:n.base*acRate,edge:n.edge*15,acc:accOk?n.acc*.05:0,uu:n.ul*UL_PAY+n.ug*UG_PAY};
   pay.total=pay.ap+pay.act+pay.edge+pay.acc+pay.uu;
   var perf=d?Math.round(((n.ap/mO)+(n.act/mO)+(n.acc/accMin))/3*100):0;
   return {dSales:dSales,sched:sch,d:d,mO:mO,mL:mL,accMin:accMin,n:n,apLvl:apLvl,acLvl:acLvl,accOk:accOk,apRate:apRate,acRate:acRate,pay:pay,perf:perf};
@@ -378,7 +378,7 @@ function coachHTML(){
   T.sort(function(a,b){return b.g-a.g;});
   var tips=T.slice(0,2).map(function(x){return x.t;});
   if(!T.length)tips.push("🌕 ¡Vas en Luna en todo! Ahora cada venta te deja más dinero. Sigue empujando familiares y accesorios.");
-  tips.push("⬆️ ¿Equipo viejo? Ofrece <b>Total Upgrade</b>. 🔓 ¿Bloqueado? <b>Unlock</b>. Cada uno <b>+$5</b>.");
+  tips.push("⬆️ ¿Equipo viejo? Ofrece <b>Total Upgrade</b> <b>(+$2)</b>. 🔓 ¿Bloqueado? <b>Unlock</b> <b>(+$5)</b>.");
   var hrt=hr<16?"⏰ Tu mejor hora es de <b>4 a 6 PM</b>: ten todo listo.":hr<19?"🔥 Estás en la <b>hora pico</b>: ¡a vender!":"⌛ Última hora: registra todo lo de hoy.";
   if(!soldToday&&hr>=12)hrt="🚀 Todavía no registras ventas hoy. "+hrt;
   return '<div class="coach"><div class="ch">🤖 <b>Tu Coach de hoy</b><span>'+left+(left===1?' día queda':' días quedan')+' en la semana</span></div><div class="hi">'+hi+'</div>'+
@@ -424,7 +424,7 @@ function renderReg(){
    stepper("ap","💰","Autopago","Clientes que pusieron autopago",F.ap)+
    stepper("edge","💳","Total Edge",hasAct()?"🔒 No se combina con activaciones: Edge es pago único y ya incluye la línea":"Pago único $15 c/u · ya incluye la línea",F.edge,hasAct())+
    stepper("ul","🔓","Unlock phone","$5 por equipo · sin meta",F.ul)+
-   stepper("ug","⬆️","Total Upgrade","$5 por equipo · sin meta",F.ug)+
+   stepper("ug","⬆️","Total Upgrade","$2 por equipo · sin meta",F.ug)+
    (F.edge?stepper("eal","➕","Add a Line con este Edge","Líneas extra · plan ALL ACCESS $65",F.eal)+
      (F.eal?'<div class="sum"><span class="phones">💳'+new Array(F.eal+1).join("📱")+'</span><br>Edge (1ra línea) + <b>'+F.eal+' Add a Line</b> · paquete ALL ACCESS '+(F.eal+1)+' líneas<br><span class="sub">Las líneas agregadas cuentan como '+F.eal+(F.eal===1?' activación':' activaciones')+'</span></div>':''):'')+
    '<label class="fld" style="margin-top:10px">🎧 Accesorios vendidos ($)<input id="fA" inputmode="decimal" placeholder="0.00" value="'+esc(F.acc)+'"></label><div id="accBar"></div>'+
@@ -547,7 +547,7 @@ function renderMe(){
   var accHint=c.accOk?"✅ Mínimo logrado: 5% de todo":"Faltan <b>"+money(c.accMin-c.n.acc)+"</b> · meta $50 × "+c.d+(c.d===1?" día":" días");
   h+=progRow("🎧","Accesorios (acumulado)",c.n.acc,0,c.accMin,c.accOk?1:0,money(c.pay.acc),accHint,function(v){return "$"+Math.round(v);});
   h+='<div class="card prog"><div class="row"><b>💳 Total Edge</b><span class="num"><b>'+c.n.edge+'</b> × $15</span></div><div class="row"><span class="hint">Sin meta, desde el primero</span><b class="num">'+money(c.pay.edge)+'</b></div></div>';
-  h+='<div class="card prog"><div class="row"><b>🔓 Unlock · ⬆️ Upgrade</b><span class="num"><b>'+(c.n.ul+c.n.ug)+'</b> × $5</span></div><div class="row"><span class="hint">'+c.n.ul+' unlock · '+c.n.ug+' upgrade · sin meta</span><b class="num">'+money(c.pay.uu)+'</b></div></div>';
+  h+='<div class="card prog"><div class="row"><b>🔓 Unlock · ⬆️ Upgrade</b><span class="num">$5 · $2</span></div><div class="row"><span class="hint">'+c.n.ul+' unlock × $5 · '+c.n.ug+' upgrade × $2</span><b class="num">'+money(c.pay.uu)+'</b></div></div>';
   h+='<div class="card"><h2>🧾 Mis ventas</h2>'+c.list.slice().sort(function(a,b){return Date.parse(b.created_at)-Date.parse(a.created_at);}).map(function(s){return '<div class="sale"><div>'+esc(items(s))+'<div class="sub">'+esc(fmtDate(s.date))+' · '+esc(s.store)+'</div></div><div>'+(s.verified?'<span class="pill" style="color:var(--ok);border:1px solid var(--ok)">✓ Verificada</span>':'<span class="pill" style="color:var(--mut);border:1px solid var(--line)">Por verificar</span>')+'</div></div>';}).join("")+'</div>';
   h+='<div class="sub" style="text-align:center">La meta crece 1 por cada día que registras una venta. Toda orden se verifica antes de pagar.</div>';
   $("v-me").innerHTML=h;bindMe();

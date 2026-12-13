@@ -435,8 +435,7 @@ function maybeWelcome(){
 function storeBy(n){for(var i=0;i<stores.length;i++)if(stores[i].name===n)return stores[i];return null;}
 function storePopup(st){
   var el=document.createElement("div");el.className="pop";el.setAttribute("role","alertdialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-labelledby","popT");
-  var who=st.manager?'<b>'+esc(st.manager)+'</b>, manager encargado de esta tienda':'<b>tu manager</b>';
-  el.innerHTML='<div class="pbox"><div class="pic">🏪</div><h3 id="popT">'+esc(st.name)+' no participa en Misión Total</h3><p>Por ahora el reto continúa solo en <b>4369 WP, Burnside, Morris y St Nicholas</b>.</p><p>Esta venta no se puede registrar aquí. Comunícate con '+who+' para saber cómo proceder.</p><button type="button" class="btn pri" id="popOk">Entendido</button></div>';
+  el.innerHTML='<div class="pbox"><div class="pic">🏪</div><h3 id="popT">'+esc(st.name)+' no participa en Misión Total</h3><p>Esta venta no se puede registrar aquí. Comunícate con el <b>manager encargado</b> para saber cómo proceder.</p><button type="button" class="btn pri" id="popOk">Entendido</button></div>';
   document.body.appendChild(el);snd("tap");
   var ok=el.querySelector("#popOk");ok.focus();
   ok.onclick=function(){el.remove();var t=$("fT");if(t)t.focus();};

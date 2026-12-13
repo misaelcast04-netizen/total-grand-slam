@@ -196,6 +196,10 @@ body.locked nav.tabs{display:none}
 @keyframes wup{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes wrk{0%{opacity:0;transform:translateY(160px)}70%{opacity:1;transform:translateY(-8px)}100%{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.wbox>*{animation:none!important;opacity:1}}
+.pop{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:20px;background:#040612cc;animation:celIn .2s ease both}
+.pbox{width:min(100%,380px);background:var(--card);border:1.5px solid var(--hot);border-radius:18px;padding:22px 18px;text-align:center;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px #000a}
+.pbox .pic{font-size:44px;line-height:1}.pbox h3{margin:0;font:700 19px/1.2 var(--d);color:var(--moon)}.pbox p{margin:0;color:#C9D0EE;font-size:14.5px}.pbox p b{color:#fff}
+.pbox .btn{margin-top:6px;padding:12px}
 .foot{text-align:center;font-size:11px;color:#6b75a3;padding-top:6px}
 .toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);background:var(--card);border:1px solid var(--moon);color:var(--txt);padding:10px 16px;border-radius:12px;font-weight:700;z-index:9;box-shadow:0 8px 30px #000a;max-width:90vw;text-align:center}
 @media (prefers-reduced-motion:no-preference){.rk .tr i,.prog .bar i,.rkt .bar i{transition:width .5s ease}}
@@ -358,7 +362,7 @@ function renderControl(){
       (first?'<span>⚡ Primer lanzamiento: <b>'+esc(first.seller)+'</b></span>':'')+
       '<span>🎯 Misión cumplida: <b>'+orbit+'</b> en Órbita o más</span></div></div>';
   }
-  var rk=stores.filter(function(s){return s.gold;}).map(function(s){return {n:s.name,p:Math.round(storeMonth(s)/s.gold*100)};}).sort(function(a,b){return b.p-a.p;});
+  var rk=stores.filter(function(s){return s.gold&&s.active!==false;}).map(function(s){return {n:s.name,p:Math.round(storeMonth(s)/s.gold*100)};}).sort(function(a,b){return b.p-a.p;});
   if(rk.length){
     h+='<div class="card"><h2>🚀 Cohetes de tienda</h2><div class="sub" style="margin:-6px 0 6px">Activaciones del mes · camino a la meta</div>';
     rk.forEach(function(s){var c=s.p>=100?"var(--moon)":s.p>=60?"var(--ok)":s.p>=45?"var(--orb)":"var(--lift)";
@@ -426,6 +430,18 @@ function maybeWelcome(){
   setTimeout(function(){var b=el.querySelector(".wgo");if(b)b.focus();},1600);
 }
 
+
+/* ---------- Tiendas que no participan ---------- */
+function storeBy(n){for(var i=0;i<stores.length;i++)if(stores[i].name===n)return stores[i];return null;}
+function storePopup(st){
+  var el=document.createElement("div");el.className="pop";el.setAttribute("role","alertdialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-labelledby","popT");
+  var who=st.manager?'<b>'+esc(st.manager)+'</b>, manager encargado de esta tienda':'<b>tu manager</b>';
+  el.innerHTML='<div class="pbox"><div class="pic">🏪</div><h3 id="popT">'+esc(st.name)+' no participa en Misión Total</h3><p>Por ahora el reto continúa solo en <b>4369 WP, Burnside, Morris y St Nicholas</b>.</p><p>Esta venta no se puede registrar aquí. Comunícate con '+who+' para saber cómo proceder.</p><button type="button" class="btn pri" id="popOk">Entendido</button></div>';
+  document.body.appendChild(el);snd("tap");
+  var ok=el.querySelector("#popOk");ok.focus();
+  ok.onclick=function(){el.remove();var t=$("fT");if(t)t.focus();};
+}
+
 /* ---------- REGISTRAR ---------- */
 var F;function resetF(){var last={};try{last=JSON.parse(LS.get("mt-last")||"{}");}catch(e){}F={seller:ME?ME.name:"",store:last.store||"",order:"",acct:"new",prior:1,plan:null,lines:1,tabs:[],tabM:{10:1,20:1},hi:null,ap:0,edge:0,eal:0,ul:0,ug:0,acc:""};}
 resetF();
@@ -439,9 +455,11 @@ function renderReg(){
   if(nyToday()>LAST.b){$("v-reg").innerHTML='<div class="card empty">🏁 Misión Total terminó.<br>Gracias por participar.</div>';return;}
   if(!ME){$("v-reg").innerHTML='<div class="card empty">Solo los vendedores registran ventas.<br>Cierra el modo admin y entra con tu nombre y PIN.</div>';return;}
   F.seller=ME.name;
+  var cur=storeBy(F.store);if(F.store&&(!cur||cur.active===false))F.store="";
   var h=coachHTML()+'<div class="card"><h2>📝 Nueva venta</h2>'+
    '<div class="who"><span>Registrando como <b>'+esc(ME.name)+'</b></span></div>'+
-   '<label class="fld" style="margin-top:8px">Tienda<select id="fT"><option value="">Escoge la tienda</option>'+stores.map(function(s){return '<option'+(s.name===F.store?' selected':'')+'>'+esc(s.name)+'</option>';}).join("")+'</select></label>'+
+   '<label class="fld" style="margin-top:8px">Tienda<select id="fT"><option value="">Escoge la tienda</option>'+stores.filter(function(s){return s.active!==false;}).map(function(s){return '<option'+(s.name===F.store?' selected':'')+'>'+esc(s.name)+'</option>';}).join("")+
+   '<optgroup label="No participan en el reto">'+stores.filter(function(s){return s.active===false;}).map(function(s){return '<option>'+esc(s.name)+'</option>';}).join("")+'</optgroup></select></label>'+
    '<label class="fld" style="margin-top:8px"># de orden<input id="fO" autocomplete="off" inputmode="numeric" placeholder="Ej. 358201447" value="'+esc(F.order)+'"></label>'+
    '<div class="seg acct" role="group" aria-label="Tipo de venta"><button type="button" data-acct="new" aria-pressed="'+(F.acct==="new")+'"'+(F.edge?' disabled':'')+'>🆕 Cuenta nueva</button><button type="button" data-acct="exist" aria-pressed="'+(F.acct==="exist")+'"'+(F.edge?' disabled':'')+'>➕ Add a Line a cuenta existente</button></div>'+
    '<div class="lbl">'+(F.acct==="exist"?'Plan de la cuenta del cliente':'Plan de la línea nueva')+'</div><div class="grid4">'+
@@ -472,7 +490,7 @@ function renderReg(){
    '<div id="tip" style="margin-top:10px"></div><div class="msg" id="rmsg" role="status" style="margin-top:8px"></div><div id="undoBox"></div></div>'+
    '<button class="launch" type="button" id="launch"><span>🚀 Lanzar venta 🎁</span><span id="gain">+$0.00</span></button>';
   $("v-reg").innerHTML=h;
-  $("fT").onchange=function(){F.store=this.value;};
+  $("fT").onchange=function(){var st=storeBy(this.value);if(st&&st.active===false){F.store="";this.value="";storePopup(st);return;}F.store=this.value;};
   $("fO").oninput=function(){F.order=this.value;};
   $("fA").oninput=function(){F.acc=this.value;preview();};
   var q=function(sel,fn){[].forEach.call(document.querySelectorAll("#v-reg "+sel),function(b){b.onclick=function(){fn(b);renderReg();};});};
@@ -528,7 +546,7 @@ async function save(){
   saving=false;
   var st=res.error?"error":(res.data&&res.data.status);
   if(st==="bad_pin"||st==="no_pin"||st==="bad_seller"){logout("Tu PIN cambió o tu usuario no está activo. Entra de nuevo.");return;}
-  var ERR={bad_prior:"Revisa las líneas de la cuenta existente (máx. 10 en total).",edge_mix:"Edge no se combina con activaciones. Regístralos por separado.",single_line:"Ese plan es de 1 sola línea. Para varias líneas usa $40, $55 o $65 con Add a Line.",dup:"Esa orden ya está registrada.",bad_order:"Revisa el número de orden.",empty:"Marca al menos un producto.",closed:"El reto no está activo hoy.",locked:"Demasiados intentos con PIN incorrecto. Espera 15 minutos.",bad_store:"Escoge una tienda válida.",bad_data:"Revisa los datos de la venta.",error:"No se pudo guardar. Intenta de nuevo."};
+  var ERR={store_closed:"Esa tienda no participa en el reto. Comunícate con el manager encargado.",bad_prior:"Revisa las líneas de la cuenta existente (máx. 10 en total).",edge_mix:"Edge no se combina con activaciones. Regístralos por separado.",single_line:"Ese plan es de 1 sola línea. Para varias líneas usa $40, $55 o $65 con Add a Line.",dup:"Esa orden ya está registrada.",bad_order:"Revisa el número de orden.",empty:"Marca al menos un producto.",closed:"El reto no está activo hoy.",locked:"Demasiados intentos con PIN incorrecto. Espera 15 minutos.",bad_store:"Escoge una tienda válida.",bad_data:"Revisa los datos de la venta.",error:"No se pudo guardar. Intenta de nuevo."};
   if(st!=="ok"){$("launch").disabled=false;m.className="msg err";m.textContent=ERR[st]||ERR.error;return;}
   LS.set("mt-last",JSON.stringify({store:F.store}));
   d.id=res.data.id;d.date=res.data.date;d.week=res.data.week;d.verified=false;sales.unshift(d);
@@ -820,7 +838,7 @@ var R={control:renderControl,reg:renderReg,me:renderMe,admin:renderAdmin};
 function setNet(ok){online=ok;var n=$("net");n.className="net "+(ok?"on":"off");n.textContent=ok?"● En vivo":"● Sin conexión";}
 async function loadAll(){
   try{
-    var r=await Promise.all([sb.from("mt_sales").select(COLS).order("created_at",{ascending:false}).limit(10000),sb.from("mt_sellers").select("name,active").order("name"),sb.from("mt_stores").select("name,sort,gold,plat,month_acts,month_acts_at").order("sort"),sb.from("mt_schedule").select("week,name,days")]);
+    var r=await Promise.all([sb.from("mt_sales").select(COLS).order("created_at",{ascending:false}).limit(10000),sb.from("mt_sellers").select("name,active").order("name"),sb.from("mt_stores").select("name,sort,gold,plat,month_acts,month_acts_at,active,manager").order("sort"),sb.from("mt_schedule").select("week,name,days")]);
     if(r[0].error||r[1].error||r[2].error||r[3].error)throw 0;
     SCHED={};r[3].data.forEach(function(x){(SCHED[x.week]=SCHED[x.week]||{})[x.name]=x.days;});
     sales=r[0].data.map(function(s){s.acc=Number(s.acc)||0;s.tabs=s.tabs||[];return s;});sellers=r[1].data;stores=r[2].data;setNet(true);return true;
